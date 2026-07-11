@@ -1,0 +1,138 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id  Int   @id @default(autoincrement())
+  type String //'email' - 이메일 로그인, 'google' - 구글 로그인.
+  email String @unique
+  password String
+  nickname  String @unique
+  profile_image String @default("")
+  agree_marketing Boolean @default(false) //마케팅 동의 여부
+  plan String @default("free") //'free', 'pro', 'platinum' 으로 등급 구분. 
+  join_date DateTime @default(now()) //가입 날짜
+  last_login_date DateTime? //로그인 날짜.
+  purchased_date DateTime? //결제 날짜.
+
+  favorites Favorite[] //즐겨찾기한 링크 목록.
+  link Link[]
+  shared_link SharedLink[]
+  shared_link_reply SharedLinkReply[] @relation("User")
+  mention_shared_link_reply SharedLinkReply[] @relation("MentionUser")
+
+  @@index([email])
+}
+
+model Folder { 
+  id  Int   @id @default(autoincrement())
+  user_id Int //폴더 생성자.
+  name String //폴더명.
+  use_protection Boolean @default(false) //폴더 암호화 여부.
+  password String @default("") //폴더 암호화시 사용되는 암호.
+  created_date DateTime //생성일
+
+  link Link[]
+}
+
+model Link {
+  id  Int   @id @default(autoincrement())
+  user_id Int //링크 생성자.
+  folder_id Int //속해있는 폴더 고유 값.
+  title String //타이틀
+  link_image_url String //링크 이미지 주소
+  description String //설명
+  link_address String //링크 주소
+  tag Json //태그 목록.(배열 형태로 5개까지 등록 가능)
+  use_protection Boolean @default(false) //링크 암호화 여부.
+  password String @default("") //링크 암호화시 사용되는 암호.
+  created_date DateTime //생성일
+  user User @relation(fields: [user_id], references: [id])
+  folder Folder @relation(fields: [folder_id], references: [id])
+  shared_link SharedLink?
+  
+  @@index([user_id])
+}
+
+model SharedLink {
+  id  Int   @id @default(autoincrement())
+  user_id Int //링크 공유자.
+  link_id Int @unique //공유되는 링크 테이블의 id값.
+  title String //공유시 사용되는 타이틀
+  description String //공유시 사용되는 설명
+  tag Json //태그 목록.(배열 형태로 5개까지 등록 가능)
+  is_anonymous Boolean @default(false) //익명 등록 여부. (true일 경우 익명으로 등록됨)
+  like_count Int //좋아요 수.
+  favorite_count Int //즐겨찾기 수.
+  created_date DateTime //공유 날짜.
+  
+  user User @relation(fields: [user_id], references: [id])
+  link Link @relation(fields: [link_id], references: [id])
+  shared_link_reply SharedLinkReply[]
+  favorites Favorite[]
+
+  @@index([user_id])
+}
+
+model SharedLinkReply {
+  id  Int   @id @default(autoincrement())
+  user_id Int //댓글 작성자.
+  shared_link_id Int //연동되는 SharedLink의 id
+  mention_user_id Int? //멘션한 댓글 작성자 id (없으면 null)
+  reply String //댓글 내용.
+  created_date DateTime //생성일
+  like_count Int //좋아요 수.
+
+  user User? @relation("User", fields: [user_id], references: [id])
+  mention_user User? @relation("MentionUser", fields: [mention_user_id], references: [id], onDelete: SetNull)
+  shared_link SharedLink @relation(fields: [shared_link_id], references: [id])
+
+  @@index([created_date])
+}
+
+model Favorite {
+  id  Int   @id @default(autoincrement())
+  user_id Int
+  shared_link_id Int //즐겨찾기한 SharedLink 테이블의 id
+  created_date DateTime //즐겨찾기 적용일자
+  user User @relation(fields: [user_id], references: [id])
+  shared_link SharedLink @relation(fields: [shared_link_id], references: [id])
+  
+  @@index([user_id])
+  @@index([shared_link_id])
+  @@index([created_date])
+}
+
+model Contact {
+  id  Int   @id @default(autoincrement())
+  user_id Int
+  subject String //문의 주제.
+  content String //문의 내용.
+  created_date DateTime
+
+  @@index([user_id, created_date])
+}
+
+//인증번호 관리 테이블.(이메일 인증, 휴대폰번호 인증...)
+model VerifyCode {
+  id Int @id @default(autoincrement())
+  type String //인증 타입.(email or cellphone)
+  name String @unique //인증 타입에 대한 이름. (type이 email이라면 이메일주소, cellphone이라면 휴대폰번호)
+  verify_code String //인증번호
+  created_date DateTime //인증 요청 시각.
+  expired_date DateTime //인증 만료 시각. (만료 시각이 지나면 해당 데이터는 사라진다.)
+
+  @@index([type, expired_date])
+}
